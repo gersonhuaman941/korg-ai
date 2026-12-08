@@ -45,6 +45,9 @@ jobs:
           test -f app/build.gradle.kts
           test -f settings.gradle.kts
 
+      - name: Ejecutar pruebas unitarias
+        run: gradle --no-daemon testDebugUnitTest
+
       - name: Compilar aplicación
         run: gradle --no-daemon --stacktrace assembleDebug
 
