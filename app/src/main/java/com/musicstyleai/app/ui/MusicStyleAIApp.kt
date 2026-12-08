@@ -55,6 +55,7 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -184,7 +185,8 @@ fun MusicStyleAIApp(viewModel: MainViewModel = viewModel()) {
                     MiniPlayer(
                         state = playback,
                         onToggle = viewModel::togglePlayback,
-                        onStop = viewModel::stopPlayback
+                        onStop = viewModel::stopPlayback,
+                        onSeek = viewModel::seekPlayback
                     )
                 }
                 NavigationBar(
@@ -611,24 +613,46 @@ private fun LibraryItemRow(
 }
 
 @Composable
-private fun MiniPlayer(state: PlaybackUiState, onToggle: () -> Unit, onStop: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().background(Color(0xFF101C2D)).padding(horizontal = 16.dp, vertical = 9.dp),
-        verticalAlignment = Alignment.CenterVertically
+private fun MiniPlayer(
+    state: PlaybackUiState,
+    onToggle: () -> Unit,
+    onStop: () -> Unit,
+    onSeek: (Long) -> Unit
+) {
+    Column(
+        Modifier.fillMaxWidth().background(Color(0xFF101C2D)).padding(horizontal = 14.dp, vertical = 7.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
-        Icon(Icons.Outlined.GraphicEq, contentDescription = null, tint = AccentCyan)
-        Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f)) {
-            Text(state.title ?: "Sin reproducción", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(if (state.isReady) "Reproduciendo en el dispositivo" else "Preparando audio…", fontSize = 10.sp, color = TextSecondary)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Outlined.GraphicEq, contentDescription = null, tint = AccentCyan)
+            Spacer(Modifier.width(9.dp))
+            Column(Modifier.weight(1f)) {
+                Text(state.title ?: "Sin reproducción", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(if (state.isReady) "Audio listo" else "Preparando audio…", fontSize = 10.sp, color = TextSecondary)
+            }
+            IconButton(onClick = onToggle) {
+                Icon(if (state.isPlaying) Icons.Outlined.Pause else Icons.Outlined.PlayArrow, contentDescription = "Pausar o continuar", tint = TextPrimary)
+            }
+            IconButton(onClick = onStop) {
+                Icon(Icons.Outlined.Stop, contentDescription = "Detener", tint = TextSecondary)
+            }
         }
-        IconButton(onClick = onToggle) {
-            Icon(if (state.isPlaying) Icons.Outlined.Pause else Icons.Outlined.PlayArrow, contentDescription = "Pausar o continuar", tint = TextPrimary)
-        }
-        IconButton(onClick = onStop) {
-            Icon(Icons.Outlined.Stop, contentDescription = "Detener", tint = TextSecondary)
+        Slider(
+            value = state.positionMs.toFloat().coerceIn(0f, state.durationMs.coerceAtLeast(1L).toFloat()),
+            onValueChange = { onSeek(it.toLong()) },
+            valueRange = 0f..state.durationMs.coerceAtLeast(1L).toFloat(),
+            enabled = state.isReady && state.durationMs > 0L
+        )
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(formatPlaybackTime(state.positionMs), color = TextSecondary, fontSize = 9.sp)
+            Text(formatPlaybackTime(state.durationMs), color = TextSecondary, fontSize = 9.sp)
         }
     }
+}
+
+private fun formatPlaybackTime(milliseconds: Long): String {
+    val totalSeconds = (milliseconds.coerceAtLeast(0L) / 1000L).toInt()
+    return "%d:%02d".format(totalSeconds / 60, totalSeconds % 60)
 }
 
 @Composable
