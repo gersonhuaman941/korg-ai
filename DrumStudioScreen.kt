@@ -1,0 +1,138 @@
+package com.musicstyleai.app.ui
+
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.musicstyleai.app.midi.DrumInstrument
+import com.musicstyleai.app.midi.DrumPattern
+import com.musicstyleai.app.ui.theme.AccentCyan
+import com.musicstyleai.app.ui.theme.AccentPurple
+import com.musicstyleai.app.ui.theme.Panel
+import com.musicstyleai.app.ui.theme.PanelRaised
+import com.musicstyleai.app.ui.theme.TextPrimary
+import com.musicstyleai.app.ui.theme.TextSecondary
+
+@Composable
+fun DrumStudioScreen(onExportMidi: (DrumPattern) -> Unit) {
+    var tempo by remember { mutableStateOf(100f) }
+    val kick = remember { mutableStateListOf<Boolean>().apply { repeat(16) { add(it == 0 || it == 8) } } }
+    val snare = remember { mutableStateListOf<Boolean>().apply { repeat(16) { add(it == 4 || it == 12) } } }
+    val hat = remember { mutableStateListOf<Boolean>().apply { repeat(16) { add(it % 2 == 0) } } }
+
+    fun toggle(instrument: DrumInstrument, step: Int) {
+        when (instrument) {
+            DrumInstrument.KICK -> kick[step] = !kick[step]
+            DrumInstrument.SNARE -> snare[step] = !snare[step]
+            DrumInstrument.CLOSED_HAT -> hat[step] = !hat[step]
+        }
+    }
+
+    Column(
+        modifier = Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("DRUM STUDIO", fontSize = 23.sp, fontWeight = FontWeight.ExtraBold, color = TextPrimary)
+            Text("Secuenciador de batería · 1 compás · 16 pasos", color = TextSecondary, fontSize = 12.sp)
+        }
+
+        Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(16.dp)) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Tempo", fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.weight(1f))
+                    Text("${tempo.toInt()} BPM", color = AccentCyan, fontWeight = FontWeight.Bold)
+                }
+                Slider(value = tempo, onValueChange = { tempo = it }, valueRange = 40f..240f)
+                Text("Compás 4/4 · Resolución de semicorcheas · Batería General MIDI, canal 10", color = TextSecondary, fontSize = 10.sp)
+            }
+        }
+
+        Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(16.dp)) {
+            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
+                Text("Patrón de batería", fontWeight = FontWeight.Bold)
+                StepRow("Bombo", kick, AccentPurple, ::toggle, DrumInstrument.KICK)
+                StepRow("Caja", snare, Color(0xFFFF9B71), ::toggle, DrumInstrument.SNARE)
+                StepRow("Charles", hat, AccentCyan, ::toggle, DrumInstrument.CLOSED_HAT)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("1", color = TextSecondary, fontSize = 10.sp)
+                    Text("2", color = TextSecondary, fontSize = 10.sp)
+                    Text("3", color = TextSecondary, fontSize = 10.sp)
+                    Text("4", color = TextSecondary, fontSize = 10.sp)
+                }
+            }
+        }
+
+        Button(
+            onClick = {
+                onExportMidi(DrumPattern(tempo.toInt(), kick.toList(), snare.toList(), hat.toList()))
+            },
+            modifier = Modifier.fillMaxWidth(),
+            colors = ButtonDefaults.buttonColors(containerColor = AccentPurple),
+            shape = RoundedCornerShape(13.dp)
+        ) {
+            Text("EXPORTAR PATRÓN A MIDI", fontWeight = FontWeight.Bold, modifier = Modifier.padding(vertical = 5.dp))
+        }
+        Text(
+            "Esta primera herramienta crea un archivo MIDI estándar real con notas de batería General MIDI. Todavía no genera un archivo de estilo .STY para Korg.",
+            color = TextSecondary, fontSize = 11.sp, lineHeight = 16.sp
+        )
+    }
+}
+
+@Composable
+private fun StepRow(
+    label: String,
+    steps: List<Boolean>,
+    activeColor: Color,
+    onToggle: (DrumInstrument, Int) -> Unit,
+    instrument: DrumInstrument
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+        Text(label, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            steps.forEachIndexed { index, active ->
+                Surface(
+                    onClick = { onToggle(instrument, index) },
+                    modifier = Modifier.width(19.dp).height(34.dp),
+                    shape = RoundedCornerShape(5.dp),
+                    color = if (active) activeColor else PanelRaised,
+                    contentColor = if (active) Color.Black else TextSecondary
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                        Text(if (active) "●" else "·", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+    }
+}

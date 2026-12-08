@@ -1,0 +1,119 @@
+name: Construir APK Android - Fase 16
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+permissions:
+  contents: read
+
+jobs:
+  build-debug-apk:
+    name: Compilar MUSIC STYLE AI Fase 16 (ARM64)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Descargar MUSIC STYLE AI
+        uses: actions/checkout@v7
+
+      - name: Preparar Java 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Preparar Android SDK
+        uses: android-actions/setup-android@v4
+
+      - name: Instalar SDK, NDK y CMake
+        run: sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
+
+      - name: Preparar Gradle 8.13
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '8.13'
+
+      - name: Obtener FluidSynth oficial 2.6.3
+        run: |
+          git clone --depth 1 --branch v2.6.3 --recurse-submodules \
+            https://github.com/FluidSynth/fluidsynth.git "$RUNNER_TEMP/fluidsynth"
+
+      - name: Compilar FluidSynth para Android arm64-v8a
+        shell: bash
+        run: |
+          set -euo pipefail
+          NDK="${ANDROID_HOME}/ndk/27.2.12479018"
+          SRC="$RUNNER_TEMP/fluidsynth"
+          BUILD="$RUNNER_TEMP/fluidsynth-build-arm64"
+          PREFIX="$RUNNER_TEMP/fluidsynth-install-arm64"
+          ABI_DIR="$GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a"
+          mkdir -p "$ABI_DIR"
+
+          cmake -S "$SRC" -B "$BUILD" \
+            -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a \
+            -DANDROID_PLATFORM=android-26 \
+            -DANDROID_STL=c++_shared \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_INSTALL_PREFIX="$PREFIX" \
+            -DBUILD_SHARED_LIBS=ON \
+            -Denable-alsa=OFF \
+            -Denable-aufile=OFF \
+            -Denable-dbus=OFF \
+            -Denable-jack=OFF \
+            -Denable-ladspa=OFF \
+            -Denable-libsndfile=OFF \
+            -Denable-midishare=OFF \
+            -Denable-opensles=OFF \
+            -Denable-oboe=OFF \
+            -Denable-network=OFF \
+            -Denable-oss=OFF \
+            -Denable-portaudio=OFF \
+            -Denable-pulseaudio=OFF \
+            -Denable-pipewire=OFF \
+            -Denable-readline=OFF \
+            -Denable-sdl3=OFF \
+            -Denable-openmp=OFF \
+            -Denable-native-dls=OFF \
+            -Denable-signalsmith=OFF \
+            -Denable-threads=ON \
+            -Dosal=cpp11
+
+          cmake --build "$BUILD" --parallel 2
+          cmake --install "$BUILD" --component fluidsynth_runtime
+
+          FLUID_LIB="$(find "$PREFIX" -type f -name 'libfluidsynth.so*' | head -n 1)"
+          test -n "$FLUID_LIB"
+          cp -L "$FLUID_LIB" "$ABI_DIR/libfluidsynth.so"
+
+          CXX_SHARED="$NDK/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so"
+          test -f "$CXX_SHARED"
+          cp "$CXX_SHARED" "$ABI_DIR/libc++_shared.so"
+
+          echo "FluidSynth Android library:"
+          file "$ABI_DIR/libfluidsynth.so"
+          readelf -d "$ABI_DIR/libfluidsynth.so" | grep NEEDED || true
+          test -s "$ABI_DIR/libfluidsynth.so"
+          test -s "$ABI_DIR/libc++_shared.so"
+
+      - name: Verificar bibliotecas nativas requeridas
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s app/src/main/jniLibs/arm64-v8a/libfluidsynth.so
+          test -s app/src/main/jniLibs/arm64-v8a/libc++_shared.so
+          echo "FluidSynth y libc++_shared están presentes para arm64-v8a."
+
+      - name: Ejecutar pruebas unitarias y compilar APK
+        run: gradle --no-daemon --stacktrace testDebugUnitTest assembleDebug
+
+      - name: Publicar APK como artefacto descargable
+        uses: actions/upload-artifact@v4
+        with:
+          name: MUSIC-STYLE-AI-FASE16-APK-ARM64
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
