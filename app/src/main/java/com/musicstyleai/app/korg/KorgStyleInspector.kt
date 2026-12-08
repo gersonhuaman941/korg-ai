@@ -27,7 +27,7 @@ object KorgStyleInspector {
         val observations = buildList {
             if (bytes.size >= 8) {
                 val value = readU32(bytes, 4)
-                add("Offset 4–7: 0x%08X (%d); coincide con tamaño del archivo − 8: ${value == bytes.size.toLong() - 8}".format(value))
+                add("Offset 4–7: 0x%08X (%d); coincide con tamaño del archivo − 8: ${value == bytes.size.toLong() - 8}".format(value, value))
             }
             if (bytes.size >= 36) {
                 val value = readU32(bytes, 32)
