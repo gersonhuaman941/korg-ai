@@ -92,73 +92,123 @@ object HtdemucsStemSeparator {
                     input[i] = audio.samples[(startFrame + i) * 2]
                     input[CHUNK + i] = audio.samples[(startFrame + i) * 2 + 1]
                 }
-                val tensor = OnnxTensor.createTensor(
-                    environment, FloatBuffer.wrap(input), longArrayOf(1, 2, CHUNK.toLong())
-                )
-                try {
-                    activeSession.run(mapOf(inputName to tensor)).use { result ->
-                        val outputTensor = result[outputName] as? OnnxTensor
-                            ?: error("La salida ONNX no es un tensor.")
-                        val output = outputTensor.floatBuffer
-                        output.rewind()
-                        val expected = 4 * 2 * CHUNK
-                        require(output.remaining() >= expected) { "El modelo devolvió menos muestras de las esperadas." }
-                        val all = FloatArray(expected)
-                        output.get(all)
-
-                        if (chunkIndex == 0) {
-                            val firstCount = if (totalChunks == 1) min(CHUNK, audio.frames) else min(STRIDE, audio.frames)
-                            for (stem in 0 until 4) {
-                                val leftOffset = stem * 2 * CHUNK
-                                val rightOffset = leftOffset + CHUNK
-                                writers[stem].writeInterleaved(all, leftOffset, rightOffset, 0, firstCount)
-                                if (totalChunks > 1) {
-                                    for (i in 0 until OVERLAP) {
-                                        previousTail[stem][0][i] = all[leftOffset + STRIDE + i]
-                                        previousTail[stem][1][i] = all[rightOffset + STRIDE + i]
-                                    }
-                                }
-                            }
-                            writtenFrames += firstCount
-                        } else {
-                            val blendCount = min(OVERLAP, (audio.frames - writtenFrames).coerceAtLeast(0))
-                            val bodyCount = min(
-                                STRIDE - OVERLAP,
-                                (audio.frames - writtenFrames - blendCount).coerceAtLeast(0)
-                            )
-                            val tailCount = if (chunkIndex == totalChunks - 1) {
-                                min(OVERLAP, (audio.frames - writtenFrames - blendCount - bodyCount).coerceAtLeast(0))
-                            } else 0
-                            for (stem in 0 until 4) {
-                                val leftOffset = stem * 2 * CHUNK
-                                val rightOffset = leftOffset + CHUNK
-                                if (blendCount > 0) {
-                                    writers[stem].writeCrossfade(
-                                        previousTail[stem][0], previousTail[stem][1],
-                                        all, leftOffset, rightOffset, blendCount
-                                    )
-                                }
-                                if (bodyCount > 0) {
-                                    writers[stem].writeInterleaved(all, leftOffset, rightOffset, OVERLAP, bodyCount)
-                                }
-                                if (tailCount > 0) {
-                                    writers[stem].writeInterleaved(all, leftOffset, rightOffset, STRIDE, tailCount)
-                                }
-                                if (chunkIndex + 1 < totalChunks) {
-                                    for (i in 0 until OVERLAP) {
-                                        previousTail[stem][0][i] = all[leftOffset + STRIDE + i]
-                                        previousTail[stem][1][i] = all[rightOffset + STRIDE + i]
-                                    }
-                                }
-                            }
-                            writtenFrames += blendCount + bodyCount + tailCount
-                        }
-                    }
                 
-                // All four writers receive the same number of frames.
-                onProgress((chunkIndex + 1f) / totalChunks)
+val tensor = OnnxTensor.createTensor(
+    environment,
+    FloatBuffer.wrap(input),
+    longArrayOf(1, 2, CHUNK.toLong())
+)
+
+tensor.use { inputTensor ->
+    activeSession.run(mapOf(inputName to inputTensor)).use { result ->
+        val outputTensor = result[outputName] as? OnnxTensor
+            ?: error("La salida ONNX no es un tensor.")
+
+        val output = outputTensor.floatBuffer
+        output.rewind()
+
+        val expected = 4 * 2 * CHUNK
+        require(output.remaining() >= expected) {
+            "El modelo devolvió menos muestras de las esperadas."
+        }
+
+        val all = FloatArray(expected)
+        output.get(all)
+
+        if (chunkIndex == 0) {
+            val firstCount = if (totalChunks == 1) {
+                min(CHUNK, audio.frames)
+            } else {
+                min(STRIDE, audio.frames)
             }
-            writers.forEach { it.close() }
+
+            for (stem in 0 until 4) {
+                val leftOffset = stem * 2 * CHUNK
+                val rightOffset = leftOffset + CHUNK
+
+                writers[stem].writeInterleaved(
+                    all, leftOffset, rightOffset, 0, firstCount
+                )
+
+                if (totalChunks > 1) {
+                    for (i in 0 until OVERLAP) {
+                        previousTail[stem][0][i] =
+                            all[leftOffset + STRIDE + i]
+                        previousTail[stem][1][i] =
+                            all[rightOffset + STRIDE + i]
+                    }
+                }
+            }
+
+            writtenFrames += firstCount
+
+        } else {
+            val blendCount = min(
+                OVERLAP,
+                (audio.frames - writtenFrames).coerceAtLeast(0)
+            )
+
+            val bodyCount = min(
+                STRIDE - OVERLAP,
+                (audio.frames - writtenFrames - blendCount).coerceAtLeast(0)
+            )
+
+            val tailCount = if (chunkIndex == totalChunks - 1) {
+                min(
+                    OVERLAP,
+                    (audio.frames - writtenFrames - blendCount - bodyCount)
+                        .coerceAtLeast(0)
+                )
+            } else {
+                0
+            }
+
+            for (stem in 0 until 4) {
+                val leftOffset = stem * 2 * CHUNK
+                val rightOffset = leftOffset + CHUNK
+
+                if (blendCount > 0) {
+                    writers[stem].writeCrossfade(
+                        previousTail[stem][0],
+                        previousTail[stem][1],
+                        all,
+                        leftOffset,
+                        rightOffset,
+                        blendCount
+                    )
+                }
+
+                if (bodyCount > 0) {
+                    writers[stem].writeInterleaved(
+                        all, leftOffset, rightOffset, OVERLAP, bodyCount
+                    )
+                }
+
+                if (tailCount > 0) {
+                    writers[stem].writeInterleaved(
+                        all, leftOffset, rightOffset, STRIDE, tailCount
+                    )
+                }
+
+                if (chunkIndex + 1 < totalChunks) {
+                    for (i in 0 until OVERLAP) {
+                        previousTail[stem][0][i] =
+                            all[leftOffset + STRIDE + i]
+                        previousTail[stem][1][i] =
+                            all[rightOffset + STRIDE + i]
+                    }
+                }
+            }
+
+            writtenFrames += blendCount + bodyCount + tailCount
+        }
+    }
+}
+
+coroutineContext.ensureActive()
+onProgress((chunkIndex + 1f) / totalChunks)
+}
+
             Result(files, audio.frames.toDouble() / SAMPLE_RATE)
         } catch (t: Throwable) {
             writers.forEach { runCatching { it.abort() } }
