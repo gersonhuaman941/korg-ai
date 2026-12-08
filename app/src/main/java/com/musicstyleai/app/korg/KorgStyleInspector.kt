@@ -31,7 +31,7 @@ object KorgStyleInspector {
             }
             if (bytes.size >= 36) {
                 val value = readU32(bytes, 32)
-                add("Offset 32–35: 0x%08X (%d); campo observado, significado todavía desconocido".format(value))
+                add("Offset 32–35: 0x%08X (%d); campo observado, significado todavía desconocido".format(value, value))
             }
             if (bytes.size >= 56) {
                 add("Offset 52–55: ${bytes.copyOfRange(52, 56).joinToString(" ") { "%02X".format(it.toInt() and 255) }}")
