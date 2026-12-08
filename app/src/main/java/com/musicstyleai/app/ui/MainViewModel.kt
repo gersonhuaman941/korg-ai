@@ -93,6 +93,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun togglePlayback() = playback.toggle()
+    fun seekPlayback(positionMs: Long) = playback.seekTo(positionMs)
     fun stopPlayback() = playback.stop()
 
     fun consumeMessage() {
