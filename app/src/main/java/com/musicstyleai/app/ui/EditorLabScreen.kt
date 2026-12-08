@@ -28,6 +28,10 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -48,6 +52,7 @@ import com.musicstyleai.app.korg.KorgStyleInspector
 import com.musicstyleai.app.audio.SoundFontInspector
 import com.musicstyleai.app.audio.SoundFontReport
 import com.musicstyleai.app.audio.FluidSynthAudioEngine
+import com.musicstyleai.app.audio.GeneralUserSoundFont
 import java.io.File
 import com.musicstyleai.app.korg.KorgStyleReport
 import com.musicstyleai.app.midi.MidiFileInfo
@@ -77,7 +82,10 @@ fun EditorLabScreen() {
     var soundFontReport by remember { mutableStateOf<SoundFontReport?>(null) }
     var soundFontName by remember { mutableStateOf("") }
     var soundFontFile by remember { mutableStateOf<File?>(null) }
-    var synthStatus by remember { mutableStateOf("FluidSynth: importa un SoundFont SF2 para comenzar") }
+    var synthStatus by remember { mutableStateOf("FluidSynth: instala el banco de sonidos para comenzar") }
+    var downloadingSoundFont by remember { mutableStateOf(false) }
+    var soundFontDownloadProgress by remember { mutableStateOf(0f) }
+    val soundFontScope = rememberCoroutineScope()
     val fluidEngine = remember { FluidSynthAudioEngine() }
     var errorText by remember { mutableStateOf<String?>(null) }
     var selectedFileName by remember { mutableStateOf("") }
@@ -102,6 +110,23 @@ fun EditorLabScreen() {
     var quantizeLiveRecording by remember { mutableStateOf(false) }
     val recorderRef = remember { AtomicReference<MidiInputRecorder?>(null) }
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
+    LaunchedEffect(Unit) {
+        val cached = GeneralUserSoundFont.cachedFile(context)
+        if (cached.isFile) {
+            runCatching {
+                val report = withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    SoundFontInspector.inspect(cached.readBytes())
+                }
+                soundFontReport = report
+                soundFontName = GeneralUserSoundFont.FILE_NAME
+                soundFontFile = cached
+                fluidEngine.loadSoundFont(cached)
+                synthStatus = fluidEngine.status
+            }.onFailure {
+                synthStatus = "Banco guardado, pero no se pudo cargar: ${it.message}"
+            }
+        }
+    }
     DisposableEffect(previewPlayer, usbMidi, fluidEngine) {
         onDispose { previewPlayer.stop(); usbMidi.close(); fluidEngine.close() }
     }
@@ -191,6 +216,40 @@ fun EditorLabScreen() {
         }
         Button(onClick = { soundFontPicker.launch(arrayOf("application/octet-stream", "audio/x-soundfont", "*/*")) }, modifier = Modifier.fillMaxWidth()) {
             Text("Analizar SoundFont SF2")
+        }
+        Button(
+            onClick = {
+                if (!downloadingSoundFont) {
+                    downloadingSoundFont = true
+                    soundFontScope.launch {
+                        synthStatus = "Descargando GeneralUser GS 2.0.3…"
+                        try {
+                            val file = GeneralUserSoundFont.obtain(context) {
+                                soundFontDownloadProgress = it
+                            }
+                            val report = withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                SoundFontInspector.inspect(file.readBytes())
+                            }
+                            soundFontReport = report
+                            soundFontName = GeneralUserSoundFont.FILE_NAME
+                            soundFontFile = file
+                            fluidEngine.loadSoundFont(file)
+                            synthStatus = fluidEngine.status
+                        } catch (error: Throwable) {
+                            synthStatus = "No se pudo instalar el banco de sonidos: ${error.message}"
+                        } finally {
+                            downloadingSoundFont = false
+                        }
+                    }
+                }
+            },
+            enabled = !downloadingSoundFont,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(
+                if (downloadingSoundFont) "Descargando sonidos… ${(soundFontDownloadProgress * 100).toInt()}%"
+                else "Descargar e instalar sonidos General MIDI"
+            )
         }
         soundFontReport?.let { report ->
             Card(colors = CardDefaults.cardColors(containerColor = editorPanel)) {
