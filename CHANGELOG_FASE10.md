@@ -37,3 +37,21 @@
 - Ejecutada una prueba exploratoria sobre el MP3 de referencia: tonalidad candidata A mayor y 76 regiones resumidas; los resultados incluyen falsos positivos y requieren revisión.
 - Compilados los módulos Kotlin puros de análisis armónico y generador Korg; generado MIDI SMF tipo 0 con 46 marcadores.
 - La compilación Android completa queda pendiente de GitHub Actions.
+
+## Drum Studio V2 – mezcla básica por instrumento
+- Se incorporó nivel de velocidad MIDI independiente (1–127) para cada voz de batería.
+- Se agregó silencio por instrumento en la interfaz del secuenciador.
+- La reproducción FluidSynth respeta el silencio y la velocidad de cada instrumento.
+- La exportación MIDI respeta los mismos niveles y silencios.
+- Se añadió prueba de regresión para velocidad y mute por instrumento.
+- Pendiente: ejecutar compilación Android y pruebas JUnit en un entorno con Android SDK/Gradle; probar audio real en dispositivo con un SF2 GM.
+
+## Continuación V3 – Reproducción en bucle del Drum Studio
+
+- Se añadió la opción de repetición continua del patrón de batería.
+- El bucle respeta la duración completa seleccionada (1–16 compases) y el tempo del patrón.
+- El hilo de secuencia comprueba interrupciones y libera las notas activas al finalizar cada vuelta.
+- La pantalla Drum Studio incorpora el control «Repetir en bucle», activado inicialmente.
+- La reproducción de una sola vuelta sigue disponible desactivando el control.
+
+Nota de validación: el cambio está integrado en el código fuente. Esta entrega no incluye una compilación Android ni prueba de audio en dispositivo; requiere validación en Android Studio/CI y con un SoundFont SF2 cargado.
