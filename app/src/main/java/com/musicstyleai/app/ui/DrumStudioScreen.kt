@@ -73,9 +73,22 @@ fun DrumStudioScreen(onExportMidi: (DrumPattern) -> Unit) {
         }
     }
     var tempo by remember { mutableStateOf(100f) }
+    var bars by remember { mutableStateOf(1) }
     val kick = remember { mutableStateListOf<Boolean>().apply { repeat(16) { add(it == 0 || it == 8) } } }
     val snare = remember { mutableStateListOf<Boolean>().apply { repeat(16) { add(it == 4 || it == 12) } } }
     val hat = remember { mutableStateListOf<Boolean>().apply { repeat(16) { add(it % 2 == 0) } } }
+
+    fun resizePattern(newBars: Int) {
+        val target = newBars.coerceIn(1, 16) * 16
+        fun resize(track: androidx.compose.runtime.snapshots.SnapshotStateList<Boolean>, default: (Int) -> Boolean) {
+            while (track.size < target) track.add(default(track.size % 16))
+            while (track.size > target) track.removeAt(track.lastIndex)
+        }
+        resize(kick) { it == 0 || it == 8 }
+        resize(snare) { it == 4 || it == 12 }
+        resize(hat) { it % 2 == 0 }
+        bars = newBars
+    }
 
     fun toggle(instrument: DrumInstrument, step: Int) {
         val willEnable = when (instrument) {
@@ -100,7 +113,7 @@ fun DrumStudioScreen(onExportMidi: (DrumPattern) -> Unit) {
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("DRUM STUDIO", fontSize = 23.sp, fontWeight = FontWeight.ExtraBold, color = TextPrimary)
-            Text("Secuenciador de batería · 1 compás · 16 pasos", color = TextSecondary, fontSize = 12.sp)
+            Text("Secuenciador multipista · $bars compás(es) · ${bars * 16} pasos", color = TextSecondary, fontSize = 12.sp)
         }
 
         Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(16.dp)) {
@@ -111,6 +124,18 @@ fun DrumStudioScreen(onExportMidi: (DrumPattern) -> Unit) {
                     Text("${tempo.toInt()} BPM", color = AccentCyan, fontWeight = FontWeight.Bold)
                 }
                 Slider(value = tempo, onValueChange = { tempo = it }, valueRange = 40f..240f)
+                Text("Compases de trabajo", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(1, 2, 4, 8, 16).forEach { count ->
+                        Button(
+                            onClick = { resizePattern(count) },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = if (bars == count) AccentPurple else PanelRaised,
+                                contentColor = TextPrimary
+                            )
+                        ) { Text("$count") }
+                    }
+                }
                 Text("Compás 4/4 · Resolución de semicorcheas · Batería General MIDI, canal 10", color = TextSecondary, fontSize = 10.sp)
             }
         }
@@ -127,7 +152,7 @@ fun DrumStudioScreen(onExportMidi: (DrumPattern) -> Unit) {
                         onClick = {
                             val pattern = DrumPattern(tempo.toInt(), kick.toList(), snare.toList(), hat.toList())
                             audioStatus = audioEngine.status
-                            audioEngine.playDrumPattern(pattern)
+                            audioEngine.playDrumPattern(pattern, bars)
                             audioStatus = audioEngine.status
                         },
                         enabled = audioEngine.isReady,
@@ -172,7 +197,7 @@ fun DrumStudioScreen(onExportMidi: (DrumPattern) -> Unit) {
             Text("EXPORTAR PATRÓN A MIDI", fontWeight = FontWeight.Bold, modifier = Modifier.padding(vertical = 5.dp))
         }
         Text(
-            "Esta primera herramienta crea un archivo MIDI estándar real con notas de batería General MIDI. Todavía no genera un archivo de estilo .STY para Korg.",
+            "El patrón multipista exporta todos los compases seleccionados a un archivo MIDI estándar. La exportación de estilos Korg .STY requiere todavía el generador específico del formato.",
             color = TextSecondary, fontSize = 11.sp, lineHeight = 16.sp
         )
     }
