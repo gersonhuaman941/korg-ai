@@ -20,7 +20,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -32,6 +35,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalContext
+import com.musicstyleai.app.audio.FluidSynthAudioEngine
+import java.io.File
 import com.musicstyleai.app.midi.DrumInstrument
 import com.musicstyleai.app.midi.DrumPattern
 import com.musicstyleai.app.ui.theme.AccentCyan
@@ -43,6 +49,29 @@ import com.musicstyleai.app.ui.theme.TextSecondary
 
 @Composable
 fun DrumStudioScreen(onExportMidi: (DrumPattern) -> Unit) {
+    val context = LocalContext.current
+    val audioEngine = remember { FluidSynthAudioEngine() }
+    var audioStatus by remember { mutableStateOf("Importa un SoundFont SF2 para escuchar los golpes.") }
+    DisposableEffect(audioEngine) {
+        onDispose { audioEngine.close() }
+    }
+    val soundFontPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            runCatching {
+                val source = context.contentResolver.openInputStream(uri)
+                    ?: error("No se pudo abrir el SoundFont.")
+                val directory = File(context.filesDir, "soundfonts").apply { mkdirs() }
+                val destination = File(directory, "drum_${System.currentTimeMillis()}.sf2")
+                source.use { input -> destination.outputStream().use { output -> input.copyTo(output) } }
+                require(destination.length() <= 128L * 1024L * 1024L) {
+                    "El SoundFont supera el límite de 128 MB."
+                }
+                require(audioEngine.loadSoundFont(destination)) { audioEngine.status }
+                destination.name
+            }.onSuccess { audioStatus = "SoundFont cargado: $it" }
+                .onFailure { audioStatus = "No se pudo cargar SF2: ${it.message}" }
+        }
+    }
     var tempo by remember { mutableStateOf(100f) }
     val kick = remember { mutableStateListOf<Boolean>().apply { repeat(16) { add(it == 0 || it == 8) } } }
     val snare = remember { mutableStateListOf<Boolean>().apply { repeat(16) { add(it == 4 || it == 12) } } }
@@ -74,6 +103,37 @@ fun DrumStudioScreen(onExportMidi: (DrumPattern) -> Unit) {
                 }
                 Slider(value = tempo, onValueChange = { tempo = it }, valueRange = 40f..240f)
                 Text("Compás 4/4 · Resolución de semicorcheas · Batería General MIDI, canal 10", color = TextSecondary, fontSize = 10.sp)
+            }
+        }
+
+        Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(16.dp)) {
+            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Sonido de batería", fontWeight = FontWeight.Bold)
+                Button(
+                    onClick = { soundFontPicker.launch(arrayOf("application/octet-stream", "audio/x-soundfont", "*/*")) },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("IMPORTAR SOUNDFONT SF2") }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = {
+                            val pattern = DrumPattern(tempo.toInt(), kick.toList(), snare.toList(), hat.toList())
+                            audioStatus = audioEngine.status
+                            audioEngine.playDrumPattern(pattern)
+                            audioStatus = audioEngine.status
+                        },
+                        enabled = audioEngine.isReady,
+                        modifier = Modifier.weight(1f)
+                    ) { Text("REPRODUCIR") }
+                    Button(
+                        onClick = {
+                            audioEngine.stopSequence()
+                            audioStatus = "Reproducción detenida"
+                        },
+                        enabled = audioEngine.isReady,
+                        modifier = Modifier.weight(1f)
+                    ) { Text("DETENER") }
+                }
+                Text(audioStatus, color = TextSecondary, fontSize = 11.sp)
             }
         }
 
