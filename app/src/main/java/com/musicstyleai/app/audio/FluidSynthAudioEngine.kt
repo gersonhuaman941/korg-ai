@@ -215,9 +215,9 @@ class FluidSynthAudioEngine(
                 for (step in 0 until 16) {
                     val at = ((bar * 16 + step) * stepNanos).toLong()
                     val hits = listOf(
-                        pattern.kick[step] to 36,
-                        pattern.snare[step] to 38,
-                        pattern.closedHat[step] to 42
+                        pattern.kick[bar * 16 + step] to 36,
+                        pattern.snare[bar * 16 + step] to 38,
+                        pattern.closedHat[bar * 16 + step] to 42
                     )
                     hits.filter { it.first }.forEach { (_, pitch) ->
                         add(ScheduledNote(at, true, 9, pitch, 100))
