@@ -69,7 +69,7 @@ import com.musicstyleai.app.ui.theme.TextPrimary
 import com.musicstyleai.app.ui.theme.TextSecondary
 
 @Composable
-fun StyleBuilderScreen(onExportMidi: (ByteArray, String) -> Unit, onExportReferenceWav: (ByteArray, String) -> Unit, onExportStemFile: (File, String) -> Unit) {
+fun StyleBuilderScreen(onExportMidi: (ByteArray, String) -> Unit, onExportReferenceWav: (ByteArray, String) -> Unit, onExportStemFile: (File, String) -> Unit, onPlayAudio: (Uri, String) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var selectedAudioUri by remember { mutableStateOf<Uri?>(null) }
@@ -149,6 +149,19 @@ fun StyleBuilderScreen(onExportMidi: (ByteArray, String) -> Unit, onExportRefere
                     androidx.compose.material3.LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                 }
                 Text(audioStatus, color = TextSecondary, fontSize = 11.sp)
+                val playableUri = selectedAudioUri
+                val playableName = audioAnalysis?.displayName
+                if (playableUri != null && playableName != null) {
+                    Button(
+                        onClick = { onPlayAudio(playableUri, playableName) },
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = !audioBusy
+                    ) {
+                        androidx.compose.material3.Icon(Icons.Outlined.MusicNote, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("REPRODUCIR CANCIÓN ORIGINAL")
+                    }
+                }
                 audioAnalysis?.let { result ->
                     Surface(color = PanelRaised, shape = RoundedCornerShape(12.dp)) {
                         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
