@@ -197,6 +197,56 @@ class FluidSynthAudioEngine(
         return true
     }
 
+    /** Reproduce un patrón de batería usando muestras reales del SoundFont GM cargado. */
+    fun playDrumPattern(pattern: com.musicstyleai.app.midi.DrumPattern, bars: Int = 4): Boolean {
+        if (!soundFontLoaded || !startAudio()) {
+            status = "Importa y carga primero un SoundFont SF2 para escuchar la batería."
+            return false
+        }
+        if (!program(channel = 9, bank = 128, program = 0)) {
+            status = "El SoundFont no ofrece un kit de batería GM en el banco 128."
+            return false
+        }
+        require(bars in 1..16)
+        sequenceThread?.interrupt()
+        val stepNanos = 60_000_000_000.0 / pattern.tempoBpm / 4.0
+        val events = buildList {
+            repeat(bars) { bar ->
+                for (step in 0 until 16) {
+                    val at = ((bar * 16 + step) * stepNanos).toLong()
+                    val hits = listOf(
+                        pattern.kick[step] to 36,
+                        pattern.snare[step] to 38,
+                        pattern.closedHat[step] to 42
+                    )
+                    hits.filter { it.first }.forEach { (_, pitch) ->
+                        add(ScheduledNote(at, true, 9, pitch, 100))
+                        add(ScheduledNote(at + 90_000_000L, false, 9, pitch, 0))
+                    }
+                }
+            }
+        }.sortedBy { it.atNanos }
+        sequenceThread = thread(name = "MusicStyle-Drum-Pattern") {
+            val origin = System.nanoTime()
+            for (event in events) {
+                if (Thread.currentThread().isInterrupted) break
+                val target = origin + event.atNanos
+                while (!Thread.currentThread().isInterrupted) {
+                    val remaining = target - System.nanoTime()
+                    if (remaining <= 0) break
+                    if (remaining > 2_000_000) Thread.sleep((remaining / 1_000_000 - 1).coerceAtLeast(1))
+                    else Thread.yield()
+                }
+                if (Thread.currentThread().isInterrupted) break
+                if (event.on) noteOn(event.channel, event.pitch, event.velocity)
+                else noteOff(event.channel, event.pitch)
+            }
+            if (soundFontLoaded) native.nativeControlChange(handle, 9, 123, 0)
+        }
+        status = "Reproduciendo patrón de batería · ${pattern.tempoBpm} BPM"
+        return true
+    }
+
     fun stopSequence() {
         sequenceThread?.interrupt()
         sequenceThread = null
