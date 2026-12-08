@@ -22,10 +22,10 @@ class SongStructureAnalyzerTest {
 
     @Test fun marksHigherEnergyBlocksDifferently() {
         val envelope = buildList {
-            repeat(1600) { add(0.1) }
-            repeat(1600) { add(0.8) }
-            repeat(1600) { add(0.3) }
-            repeat(1600) { add(0.9) }
+            repeat(800) { add(0.1) }
+            repeat(800) { add(0.8) }
+            repeat(800) { add(0.3) }
+            repeat(800) { add(0.9) }
         }
         val result = SongStructureAnalyzer.analyze(envelope, 120)
         assertEquals(4, result.blocks.size)
