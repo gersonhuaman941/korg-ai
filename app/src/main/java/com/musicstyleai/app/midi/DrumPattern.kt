@@ -1,6 +1,6 @@
 package com.musicstyleai.app.midi
 
-/** Patrón de batería de un compás en 4/4, dividido en 16 pasos. */
+/** Patrón de batería de 1 a 16 compases en 4/4, con 16 pasos por compás. */
 data class DrumPattern(
     val tempoBpm: Int = 100,
     val kick: List<Boolean> = List(16) { it in listOf(0, 8) },
@@ -9,13 +9,13 @@ data class DrumPattern(
 ) {
     init {
         require(tempoBpm in 40..240) { "El tempo debe estar entre 40 y 240 BPM." }
-        require(kick.size == 16 && snare.size == 16 && closedHat.size == 16) {
-            "Cada instrumento debe tener exactamente 16 pasos."
+        require(kick.isNotEmpty() && kick.size % 16 == 0 && kick.size <= 256 && snare.size == kick.size && closedHat.size == kick.size) {
+            "Cada instrumento debe tener el mismo número de pasos, entre 1 y 16 compases."
         }
     }
 
     fun withStep(instrument: DrumInstrument, step: Int, enabled: Boolean): DrumPattern {
-        require(step in 0..15)
+        require(step in kick.indices)
         return when (instrument) {
             DrumInstrument.KICK -> copy(kick = kick.toMutableList().also { it[step] = enabled })
             DrumInstrument.SNARE -> copy(snare = snare.toMutableList().also { it[step] = enabled })
