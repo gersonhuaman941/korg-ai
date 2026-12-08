@@ -239,7 +239,8 @@ fun MusicStyleAIApp(viewModel: MainViewModel = viewModel()) {
                     onExportStemFile = { file, fileName ->
                         pendingStemFile = file
                         stemExportLauncher.launch(fileName)
-                    }
+                    },
+                    onPlayAudio = viewModel::playAudioUri
                 )
                 AppTab.DRUMS -> DrumStudioScreen { pattern: DrumPattern ->
                     pendingMidi = StandardMidiWriter.writeDrumPattern(pattern)
