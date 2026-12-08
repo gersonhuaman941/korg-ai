@@ -98,7 +98,7 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer:1.11.1")
     implementation("androidx.media3:media3-common:1.11.1")
     // Incluye libfluidsynth.so para ARM64; la capa JNI existente la carga dinámicamente.
-    implementation("dev.kotlinds:fluidsynth-kmp:1.1.1")
+    implementation("dev.kotlinds:fluidsynth-kmp-android:1.1.1")
 
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
     // Runtime de inferencia para modelos ONNX en Android ARM64.
