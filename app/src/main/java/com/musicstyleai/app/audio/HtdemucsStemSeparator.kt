@@ -154,7 +154,7 @@ object HtdemucsStemSeparator {
                             writtenFrames += blendCount + bodyCount + tailCount
                         }
                     }
-                }
+                
                 // All four writers receive the same number of frames.
                 onProgress((chunkIndex + 1f) / totalChunks)
             }
