@@ -92,6 +92,25 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         playback.play(File(item.storedPath), item.displayName)
     }
 
+    fun playAudioUri(uri: Uri, displayName: String) {
+        viewModelScope.launch {
+            runCatching {
+                val resolver = getApplication<Application>().contentResolver
+                val extension = displayName.substringAfterLast('.', "mp3").lowercase()
+                    .filter { it.isLetterOrDigit() }.ifBlank { "mp3" }
+                val audioDirectory = File(getApplication<Application>().cacheDir, "audio-preview").apply { mkdirs() }
+                val cached = File(audioDirectory, "preview_${System.currentTimeMillis()}.$extension")
+                resolver.openInputStream(uri)?.use { input ->
+                    cached.outputStream().use { output -> input.copyTo(output) }
+                } ?: error("No se pudo abrir el audio seleccionado.")
+                require(cached.length() > 0L) { "El archivo de audio está vacío." }
+                playback.play(cached, displayName)
+            }.onFailure {
+                _message.value = "No se pudo reproducir la canción: ${it.message}"
+            }
+        }
+    }
+
     fun togglePlayback() = playback.toggle()
     fun seekPlayback(positionMs: Long) = playback.seekTo(positionMs)
     fun stopPlayback() = playback.stop()
