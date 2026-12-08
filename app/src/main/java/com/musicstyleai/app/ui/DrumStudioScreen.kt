@@ -78,10 +78,19 @@ fun DrumStudioScreen(onExportMidi: (DrumPattern) -> Unit) {
     val hat = remember { mutableStateListOf<Boolean>().apply { repeat(16) { add(it % 2 == 0) } } }
 
     fun toggle(instrument: DrumInstrument, step: Int) {
-        when (instrument) {
-            DrumInstrument.KICK -> kick[step] = !kick[step]
-            DrumInstrument.SNARE -> snare[step] = !snare[step]
-            DrumInstrument.CLOSED_HAT -> hat[step] = !hat[step]
+        val willEnable = when (instrument) {
+            DrumInstrument.KICK -> (!kick[step]).also { kick[step] = it }
+            DrumInstrument.SNARE -> (!snare[step]).also { snare[step] = it }
+            DrumInstrument.CLOSED_HAT -> (!hat[step]).also { hat[step] = it }
+        }
+        if (willEnable && audioEngine.isReady) {
+            audioEngine.auditionPreset(
+                bank = 128,
+                program = 0,
+                channel = 9,
+                pitch = instrument.midiNote,
+                durationMs = 180
+            )
         }
     }
 
