@@ -35,7 +35,7 @@ object StandardMidiWriter {
         addNotes(DrumInstrument.KICK, pattern.kick)
         addNotes(DrumInstrument.SNARE, pattern.snare)
         addNotes(DrumInstrument.CLOSED_HAT, pattern.closedHat)
-        events += MidiEvent(PPQ * 4L, 9, byteArrayOf(0xFF.toByte(), 0x2F, 0x00))
+        events += MidiEvent(pattern.kick.size / 16 * PPQ * 4L, 9, byteArrayOf(0xFF.toByte(), 0x2F, 0x00))
 
         val sorted = events.sortedWith(compareBy<MidiEvent> { it.tick }.thenBy { it.order })
         var previousTick = 0L
