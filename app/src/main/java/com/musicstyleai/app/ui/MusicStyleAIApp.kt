@@ -225,7 +225,8 @@ fun MusicStyleAIApp(viewModel: MainViewModel = viewModel()) {
                     onCreateProject = viewModel::createProject,
                     onRenameProject = viewModel::renameProject,
                     onDeleteProject = viewModel::deleteProject,
-                    onOpenLibrary = { selectedTab = AppTab.LIBRARY }
+                    onOpenLibrary = { selectedTab = AppTab.LIBRARY },
+                    onOpenTab = { selectedTab = it }
                 )
                 AppTab.STYLE -> StyleBuilderScreen(
                     onExportMidi = { bytes, fileName ->
@@ -267,7 +268,8 @@ private fun HomeScreen(
     onCreateProject: (String) -> Unit,
     onRenameProject: (MusicProjectEntity, String) -> Unit,
     onDeleteProject: (MusicProjectEntity) -> Unit,
-    onOpenLibrary: () -> Unit
+    onOpenLibrary: () -> Unit,
+    onOpenTab: (AppTab) -> Unit
 ) {
     var showCreateDialog by remember { mutableStateOf(false) }
     var projectToRename by remember { mutableStateOf<MusicProjectEntity?>(null) }
@@ -292,7 +294,7 @@ private fun HomeScreen(
             }
             Spacer(Modifier.weight(1f))
             Surface(shape = CircleShape, color = Color(0xFF17352F)) {
-                Text("FASE 16", color = AccentCyan, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp))
+                Text("V7.5", color = AccentCyan, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp))
             }
         }
 
@@ -336,25 +338,32 @@ private fun HomeScreen(
             }
         }
 
-        SectionHeading("Herramientas", "Los módulos se habilitarán por fases")
+        SectionHeading("Herramientas disponibles", "Abre los módulos que ya están integrados")
         val modules = listOf(
-            ModuleInfo("Estudio Multitrack", "Grabación de hasta 10 pistas", "01", Icons.Outlined.GraphicEq),
-            ModuleInfo("Editor MIDI", "Piano Roll y edición de notas", "02", Icons.Outlined.Piano),
-            ModuleInfo("MP3 a MIDI", "Análisis y transcripción musical", "03", Icons.Outlined.MusicNote),
-            ModuleInfo("Separador IA", "Voces e instrumentos", "04", Icons.Outlined.AutoAwesome),
-            ModuleInfo("MP3 a Estilo", "Análisis para teclado arreglista", "05", Icons.Outlined.Piano),
-            ModuleInfo("Creador de Estilos", "Intros, variaciones y finales", "06", Icons.Outlined.GraphicEq),
-            ModuleInfo("Editor de Estilos", "Patrones y acompañamientos", "07", Icons.Outlined.MusicNote),
-            ModuleInfo("Conversor Korg–Yamaha", "Formatos y compatibilidad", "08", Icons.Outlined.AutoAwesome)
+            ModuleInfo("Crear estilo desde MP3", "Análisis de audio, BPM, armonía y generación de borrador MIDI", "01", Icons.Outlined.AutoAwesome, AppTab.STYLE),
+            ModuleInfo("Separación de instrumentos", "Preparación del modelo IA y separación cuando el modelo está disponible", "02", Icons.Outlined.MusicNote, AppTab.STYLE),
+            ModuleInfo("Generador de ritmos", "Secuenciador de batería, patrones y exportación MIDI", "03", Icons.Outlined.GraphicEq, AppTab.DRUMS),
+            ModuleInfo("Editor MIDI y SoundFont", "Piano Roll, lectura MIDI, SF2, FluidSynth y USB MIDI", "04", Icons.Outlined.Piano, AppTab.EDITOR),
+            ModuleInfo("Biblioteca musical", "Importar y organizar archivos y proyectos", "05", Icons.Outlined.LibraryMusic, AppTab.LIBRARY)
         )
         Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
             modules.chunked(2).forEach { pair ->
                 Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                     pair.forEach { module ->
-                        ModuleCard(module, Modifier.weight(1f))
+                        ModuleCard(module, Modifier.weight(1f)) { onOpenTab(module.destination) }
                     }
                     if (pair.size == 1) Spacer(Modifier.weight(1f))
                 }
+            }
+        }
+        Card(
+            colors = CardDefaults.cardColors(containerColor = Panel),
+            shape = RoundedCornerShape(16.dp),
+            border = BorderStroke(1.dp, DividerDark)
+        ) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text("Módulos pendientes de integración", fontWeight = FontWeight.Bold, color = TextPrimary)
+                Text("Estudio de audio multipista de 10 pistas, efectos por pista, exportación nativa Korg STY y conversión Korg–Yamaha. No se presentan como funciones terminadas en esta compilación.", color = TextSecondary, fontSize = 11.sp, lineHeight = 16.sp)
             }
         }
 
@@ -377,7 +386,7 @@ private fun HomeScreen(
             }
         }
         Text(
-            "Versión inicial · Las funciones musicales avanzadas se incorporarán y probarán por etapas.",
+            "Compilación de evaluación V7.5 · Los módulos pendientes se identifican expresamente en esta versión.",
             color = TextSecondary, fontSize = 11.sp, lineHeight = 16.sp
         )
     }
@@ -415,12 +424,14 @@ private data class ModuleInfo(
     val title: String,
     val subtitle: String,
     val number: String,
-    val icon: androidx.compose.ui.graphics.vector.ImageVector
+    val icon: androidx.compose.ui.graphics.vector.ImageVector,
+    val destination: AppTab
 )
 
 @Composable
-private fun ModuleCard(info: ModuleInfo, modifier: Modifier = Modifier) {
+private fun ModuleCard(info: ModuleInfo, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Card(
+        onClick = onClick,
         modifier = modifier,
         colors = CardDefaults.cardColors(containerColor = Panel),
         shape = RoundedCornerShape(17.dp),
@@ -439,8 +450,8 @@ private fun ModuleCard(info: ModuleInfo, modifier: Modifier = Modifier) {
             }
             Text(info.title, fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 2, minLines = 2)
             Text(info.subtitle, color = TextSecondary, fontSize = 10.sp, lineHeight = 14.sp, minLines = 2)
-            Surface(color = Color(0xFF28283C), shape = RoundedCornerShape(20.dp)) {
-                Text("PRÓXIMA FASE", color = Color(0xFFB9B4FF), fontSize = 8.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp))
+            Surface(color = Color(0xFF17352F), shape = RoundedCornerShape(20.dp)) {
+                Text("ABRIR MÓDULO", color = AccentCyan, fontSize = 8.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp))
             }
         }
     }

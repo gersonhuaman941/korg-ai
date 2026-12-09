@@ -83,8 +83,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun playItem(item: LibraryItemEntity) {
         if (!item.isPlayableAudio) {
             _message.value = when (item.category.name) {
-                "MIDI" -> "La reproducción MIDI se incorporará en la fase 4."
-                "STYLES" -> "La interpretación de estilos se incorporará en las fases 7 a 9."
+                "MIDI" -> "Abre el Editor MIDI para inspeccionar y reproducir el archivo."
+                "STYLES" -> "El archivo STY puede inspeccionarse en el Editor. La reproducción nativa de estilos aún no está implementada."
                 else -> "Este formato todavía no tiene reproducción en la fase 1."
             }
             return

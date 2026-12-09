@@ -9,12 +9,19 @@ import kotlin.math.min
 object KorgStyleMidiGenerator {
     private const val PPQ = 480
     private const val TICKS_PER_BEAT = PPQ
-    private const val TICKS_PER_BAR = PPQ * 4
 
     private data class Event(val tick: Long, val order: Int, val bytes: ByteArray)
 
     fun generate(project: KorgStyleProject): ByteArray {
         require(project.settings.tempoBpm in 40..240) { "El tempo debe estar entre 40 y 240 BPM." }
+        require(project.settings.numerator in 1..32) { "El numerador del compás debe estar entre 1 y 32." }
+        require(project.settings.denominator in setOf(2, 4, 8, 16)) {
+            "El denominador del compás debe ser 2, 4, 8 o 16."
+        }
+        val barTicks = PPQ.toLong() * project.settings.numerator * 4L / project.settings.denominator
+        require(barTicks > 0L && barTicks % 16L == 0L) {
+            "El compás debe permitir dividir cada barra en 16 pasos iguales."
+        }
         val events = mutableListOf<Event>()
         val usPerQuarter = 60_000_000 / project.settings.tempoBpm
         events += Event(0, 0, byteArrayOf(0xFF.toByte(), 0x51, 0x03,
@@ -30,15 +37,41 @@ object KorgStyleMidiGenerator {
             repeat(cvCount) { cvIndex ->
                 val cv = cvIndex + 1
                 events += Event(cursor, 3, marker("${section.markerPrefix}cv$cv"))
-                addSectionEvents(events, project.settings, section, cv, cursor)
-                cursor += section.bars * TICKS_PER_BAR
+                val progression = project.chordProgressions[section]?.get(cv) ?: listOf(KorgChord())
+                // Herencia por instrumento: global -> sección -> CV.
+                // Una CV personalizada solo reemplaza las pistas que contiene;
+                // las demás conservan el patrón de sección o el patrón global.
+                val effectivePatterns = buildMap {
+                    project.instrumentPatterns.forEach { (track, notes) -> put(track, notes) }
+                    project.sectionInstrumentPatterns[section].orEmpty()
+                        .forEach { (track, notes) -> put(track, notes) }
+                    project.chordVariationPatterns[section]?.get(cv).orEmpty()
+                        .forEach { (track, notes) -> put(track, notes) }
+                }
+                addSectionEvents(
+                    events, project.settings, section, cv, cursor, progression,
+                    effectivePatterns.keys, barTicks
+                )
+                addCustomInstrumentPatterns(
+                    events, effectivePatterns, section.bars, cursor, progression, barTicks
+                )
+                cursor += section.bars * barTicks
             }
         }
         events += Event(cursor, 99, byteArrayOf(0xFF.toByte(), 0x2F, 0x00))
         return writeTypeZero(events)
     }
 
-    private fun addSectionEvents(events: MutableList<Event>, settings: KorgStyleSettings, section: KorgStyleSection, cv: Int, base: Long) {
+    private fun addSectionEvents(
+        events: MutableList<Event>,
+        settings: KorgStyleSettings,
+        section: KorgStyleSection,
+        cv: Int,
+        base: Long,
+        progression: List<KorgChord>,
+        overriddenTracks: Set<KorgTrack>,
+        barTicks: Long
+    ) {
         val variationLevel = when (section) {
             KorgStyleSection.VARIATION_1 -> 1; KorgStyleSection.VARIATION_2 -> 2
             KorgStyleSection.VARIATION_3 -> 3; KorgStyleSection.VARIATION_4 -> 4
@@ -59,7 +92,7 @@ object KorgStyleMidiGenerator {
         val ornament = settings.ornamentation / 100.0
         val beatTicks = TICKS_PER_BEAT.toLong()
         val stepsPerBar = 16
-        val stepTicks = TICKS_PER_BAR / stepsPerBar
+        val stepTicks = (barTicks / stepsPerBar).toInt()
         val totalSteps = bars * stepsPerBar
 
         // Programas y volúmenes por canal. Los sonidos son GM de referencia y se pueden reasignar en el PA300.
@@ -71,59 +104,114 @@ object KorgStyleMidiGenerator {
         }
 
         if (section == KorgStyleSection.BREAK) {
-            addDrumHit(events, base, KorgTrack.DRUM.midiChannel, 49, 112)
+            if (KorgTrack.DRUM !in overriddenTracks) {
+                addDrumHit(events, base, KorgTrack.DRUM.midiChannel, 49, 112)
+            }
             return
         }
 
         for (step in 0 until totalSteps) {
             val barStep = step % stepsPerBar
             val tick = base + step * stepTicks
+            val chord = progression[(step / stepsPerBar) % progression.size]
             val sixteenth = barStep % 4
-            val kick = when (grooveFactor) {
+            val cumbiaKickSteps = when (variationLevel) {
+                1 -> setOf(0, 8)                         // tradicional: pulso estable
+                2 -> setOf(0, 6, 8, 14)                  // moderno: síncopas de transición
+                3 -> setOf(0, 4, 8, 12)                  // percusivo: bombo a negras
+                else -> setOf(0, 7, 8, 14)               // bajo activo: anticipaciones
+            }
+            val kick = if (grooveFactor == 0) barStep in cumbiaKickSteps else when (grooveFactor) {
                 1 -> barStep == 0 || barStep == 6 || barStep == 8 || (variationLevel >= 3 && barStep == 14)
                 2 -> barStep == 0 || barStep == 4 || barStep == 8 || barStep == 12
                 3 -> barStep == 0 || barStep == 8
                 4 -> barStep == 0 || barStep == 8
-                else -> barStep == 0 || (variationLevel >= 2 && barStep == 8) || (variationLevel >= 4 && barStep == 14)
+                else -> false
             }
             val snare = when (grooveFactor) {
-                1 -> barStep == 4 || barStep == 12
-                2 -> barStep == 4 || barStep == 12
-                else -> barStep == 4 || barStep == 12
+                0 -> barStep == 4 || barStep == 12 ||
+                    (variationLevel >= 4 && barStep == 15 && bassComplexity > 0.6)
+                1, 2 -> barStep == 4 || barStep == 12
+                3, 4 -> barStep == 4 || barStep == 12
+                else -> false
+            }
+            val cumbiaHat = when (variationLevel) {
+                1 -> barStep % 4 == 0
+                2 -> barStep % 2 == 0
+                3 -> true
+                else -> barStep % 2 == 0
             }
             val hatEvery = if (variationLevel >= 3) 1 else if (variationLevel == 2) 2 else 4
-            val hat = barStep % hatEvery == 0 && (density > 0.25 || barStep % 4 == 0)
-            if (kick) addDrumHit(events, tick, 9, 36, (92 + energy * 28).toInt())
-            if (snare && (variationLevel >= 1)) addDrumHit(events, tick, 9, if (grooveFactor == 1) 38 else 40, 82 + variationLevel * 6)
-            if (hat) addDrumHit(events, tick, 9, if (variationLevel >= 4 && barStep % 4 == 2) 46 else 42, 48 + variationLevel * 9)
-            if (grooveFactor == 0 && barStep in listOf(3, 7, 11, 15) && variationLevel >= 2)
-                addDrumHit(events, tick, 10, 60, 60 + variationLevel * 7)
-            if (grooveFactor == 1 && barStep % 4 == 2 && variationLevel >= 2)
-                addDrumHit(events, tick, 10, 63, 66 + variationLevel * 5)
+            val hat = if (grooveFactor == 0) cumbiaHat && (density > 0.2 || barStep % 4 == 0)
+                else barStep % hatEvery == 0 && (density > 0.25 || barStep % 4 == 0)
+            if (KorgTrack.DRUM !in overriddenTracks) {
+                if (kick) addDrumHit(events, tick, 9, 36, (92 + energy * 28).toInt())
+                if (snare && (variationLevel >= 1)) addDrumHit(events, tick, 9, if (grooveFactor == 1) 38 else 40, 82 + variationLevel * 6)
+                if (hat) addDrumHit(
+                    events, tick, 9,
+                    if (variationLevel >= 4 && (
+                        if (grooveFactor == 0) barStep in listOf(6, 14)
+                        else barStep % 4 == 2
+                    )) 46 else 42,
+                    48 + variationLevel * 9
+                )
+            }
+            if (KorgTrack.PERCUSSION !in overriddenTracks) {
+                if (grooveFactor == 0) {
+                    when (variationLevel) {
+                        1 -> if (barStep in listOf(3, 7, 11, 15) && density > 0.45)
+                            addDrumHit(events, tick, 10, 60, 62)
+                        2 -> if (barStep in listOf(2, 6, 10, 14))
+                            addDrumHit(events, tick, 10, 60, 68 + (energy * 10).toInt())
+                        3 -> if (barStep % 2 == 1)
+                            addDrumHit(events, tick, 10, if (barStep % 4 == 3) 62 else 60, 65 + variationLevel * 5)
+                        else -> if (barStep in listOf(3, 7, 11, 15))
+                            addDrumHit(events, tick, 10, if (barStep == 15) 63 else 60, 72 + (energy * 8).toInt())
+                    }
+                } else if (grooveFactor == 1 && barStep % 4 == 2 && variationLevel >= 2) {
+                    addDrumHit(events, tick, 10, 63, 66 + variationLevel * 5)
+                }
+            }
 
-            // Bajo: patrón distinto por nivel, con notas de paso controladas por complejidad.
-            val bassOn = when (variationLevel) {
+            // Bajo: cuatro frases de cumbia con distinta articulación y densidad.
+            val bassOn = if (grooveFactor == 0) when (variationLevel) {
+                1 -> barStep == 0 || barStep == 8
+                2 -> barStep in listOf(0, 6, 8, 14)
+                3 -> barStep in listOf(0, 4, 6, 8, 12, 14) ||
+                    (bassComplexity > 0.75 && barStep in listOf(2, 10))
+                else -> barStep in listOf(0, 3, 6, 8, 11, 14) ||
+                    (bassComplexity > 0.55 && barStep in listOf(5, 13))
+            } else when (variationLevel) {
                 1 -> barStep == 0 || barStep == 8
                 2 -> barStep == 0 || barStep == 6 || barStep == 8 || barStep == 14
                 3 -> barStep % 4 == 0 || (bassComplexity > 0.55 && barStep % 4 == 2)
                 else -> barStep % 2 == 0 || (bassComplexity > 0.7 && sixteenth == 3)
             }
-            if (bassOn && section !in listOf(KorgStyleSection.FILL_1, KorgStyleSection.FILL_2, KorgStyleSection.FILL_3, KorgStyleSection.FILL_4)) {
-                val root = 36
-                val note = root + if (barStep % 8 == 4 && variationLevel >= 3) 7 else 0
-                addNote(events, tick, max(35, min(55, note)), 88 + variationLevel * 3, beatTicks / if (variationLevel >= 3) 2 else 1, 8)
+            if (bassOn && KorgTrack.BASS !in overriddenTracks &&
+                section !in listOf(KorgStyleSection.FILL_1, KorgStyleSection.FILL_2, KorgStyleSection.FILL_3, KorgStyleSection.FILL_4)) {
+                val bassRoot = 36 + chord.root
+                val fifth = chord.intervals.getOrElse(2) { 7 }
+                val note = bassRoot + if (barStep % 8 == 4 && variationLevel >= 3) fifth else 0
+                val bassDuration = if (variationLevel >= 3 || (grooveFactor == 0 && variationLevel == 2))
+                    beatTicks / 2 else beatTicks
+                addNote(events, tick, max(28, min(60, note)), 88 + variationLevel * 3, bassDuration, 8)
             }
 
             // Acompañamientos armónicos: CV1..6 representan familias de acordes de referencia.
-            val chordIntervals = when (cv) { 2 -> listOf(0, 3, 7); 3 -> listOf(0, 4, 7, 10); 4 -> listOf(0, 3, 7, 10); 5 -> listOf(0, 4, 7, 11); 6 -> listOf(0, 5, 7); else -> listOf(0, 4, 7) }
-            val accOn = when (variationLevel) {
+            val chordIntervals = chord.intervals
+            val accOn = if (grooveFactor == 0) when (variationLevel) {
+                1 -> barStep in listOf(2, 6, 10, 14)
+                2 -> barStep in listOf(2, 6, 10, 14) || barStep in listOf(0, 8)
+                3 -> barStep in listOf(2, 4, 6, 10, 12, 14)
+                else -> barStep in listOf(2, 6, 7, 10, 14, 15)
+            } else when (variationLevel) {
                 1 -> barStep == 0 || barStep == 8
                 2 -> barStep == 0 || barStep == 4 || barStep == 8 || barStep == 12
                 3 -> barStep % 4 == 0
                 else -> barStep % 2 == 0
             }
             if (accOn && section !in listOf(KorgStyleSection.FILL_1, KorgStyleSection.FILL_2, KorgStyleSection.FILL_3, KorgStyleSection.FILL_4)) {
-                val chordRoot = 60
+                val chordRoot = 60 + chord.root
                 val duration = if (variationLevel >= 3) beatTicks / 2 else beatTicks
                 chordIntervals.forEachIndexed { index, interval ->
                     val velocity = (55 + variationLevel * 7 + ornament * 8).toInt().coerceIn(1, 120)
@@ -139,20 +227,70 @@ object KorgStyleMidiGenerator {
         }
 
         // Los fills son transiciones breves: redobles y golpes de cierre, con intensidad creciente.
-        if (section.name.startsWith("FILL")) {
+        if (section.name.startsWith("FILL") && KorgTrack.DRUM !in overriddenTracks) {
             val fillIntensity = section.name.last().digitToIntOrNull() ?: 1
-            val lastBeat = base + TICKS_PER_BAR - PPQ
+            val lastBeat = base + barTicks - PPQ
             val hitCount = 4 + fillIntensity * 2
             repeat(hitCount) { index ->
                 val tick = lastBeat + index * (PPQ / hitCount)
                 addDrumHit(events, tick, 9, if (index % 2 == 0)  snareNote(grooveFactor) else 38, 70 + fillIntensity * 10)
             }
-            if (fillIntensity >= 3) addDrumHit(events, base + TICKS_PER_BAR - 1, 9, 49, 110)
+            if (fillIntensity >= 3) addDrumHit(events, base + barTicks - 1, 9, 49, 110)
         }
-        if (section.name.startsWith("ENDING")) {
-            val endTick = base + bars * TICKS_PER_BAR - PPQ / 4
+        if (section.name.startsWith("ENDING") && KorgTrack.DRUM !in overriddenTracks) {
+            val endTick = base + bars * barTicks - PPQ / 4
             addDrumHit(events, endTick, 9, 49, 115)
         }
+    }
+
+    private fun addCustomInstrumentPatterns(
+        events: MutableList<Event>,
+        patterns: Map<KorgTrack, List<KorgPatternNote>>,
+        bars: Int,
+        base: Long,
+        progression: List<KorgChord>,
+        barTicks: Long
+    ) {
+        if (patterns.isEmpty()) return
+        val stepTicks = (barTicks / 16L).toInt()
+        patterns.forEach { (track, notes) ->
+            notes.forEach { note ->
+                repeat(bars) { bar ->
+                    val tick = base + bar * barTicks + note.step * stepTicks
+                    val chord = progression[bar % progression.size]
+                    val transposedPitch = if (track == KorgTrack.DRUM || track == KorgTrack.PERCUSSION) {
+                        note.pitch
+                    } else {
+                        KorgHarmonicTransposer.transposeFromC(note.pitch, chord)
+                    }
+                    addNote(
+                        events = events,
+                        tick = tick,
+                        note = transposedPitch,
+                        velocity = note.velocity,
+                        duration = min(note.durationTicks.toLong(), stepTicks.toLong() * 4L),
+                        channel = track.midiChannel
+                    )
+                }
+            }
+        }
+    }
+
+    private fun transposeFromC(pitch: Int, chord: KorgChord): Int {
+        val relative = Math.floorMod(pitch - 60, 12)
+        val mapped = when (relative) {
+            0 -> 0
+            2 -> 2
+            4 -> chord.intervals.getOrElse(1) { 4 }
+            5 -> 5
+            7 -> chord.intervals.getOrElse(2) { 7 }
+            9 -> 9
+            10 -> chord.intervals.getOrElse(3) { 10 }
+            11 -> chord.intervals.getOrElse(3) { 11 }
+            else -> relative
+        }
+        val octave = Math.floorDiv(pitch - 60, 12)
+        return (60 + chord.root + octave * 12 + mapped).coerceIn(0, 127)
     }
 
     private fun snareNote(groove: Int) = if (groove == 1) 38 else 40
