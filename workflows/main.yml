@@ -1,0 +1,78 @@
+name: MUSIC STYLE AI - APK de prueba
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Compilar APK de prueba
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+
+    steps:
+      - name: Descargar proyecto
+        uses: actions/checkout@v4
+
+      - name: Configurar Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Configurar Android SDK
+        uses: android-actions/setup-android@v4
+
+      - name: Instalar componentes Android
+        run: |
+          sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
+
+      - name: Configurar Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+
+      - name: Verificar estructura
+        run: |
+          test -d app
+          test -f app/build.gradle.kts
+          test -f settings.gradle.kts
+
+      # Compile first so unit-test failures do not prevent obtaining a debug APK.
+      - name: Compilar APK debug
+        run: gradle --no-daemon --stacktrace assembleDebug
+
+      - name: Publicar APK para instalar
+        uses: actions/upload-artifact@v4
+        with:
+          name: MUSIC-STYLE-AI-APK-DEBUG
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Ejecutar pruebas unitarias
+        id: unit_tests
+        continue-on-error: true
+        run: gradle --no-daemon testDebugUnitTest
+
+      - name: Publicar reporte de pruebas
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: MUSIC-STYLE-AI-TEST-REPORT
+          path: app/build/reports/tests/testDebugUnitTest/
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Resumen de pruebas
+        if: always()
+        run: |
+          if [ "${{ steps.unit_tests.outcome }}" = "success" ]; then
+            echo "Pruebas unitarias: CORRECTAS"
+          else
+            echo "Pruebas unitarias: HAY FALLOS. La APK es solo para evaluación y no se considera validada."
+          fi
