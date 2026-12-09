@@ -100,7 +100,7 @@ import java.util.Locale
 import java.io.File
 
 private enum class AppTab(val label: String) {
-    HOME("Inicio"), STYLE("Crear estilo"), DRUMS("Ritmos"), EDITOR("Editor"), LIBRARY("Biblioteca"), SETTINGS("Ajustes")
+    HOME("Inicio"), STYLE("Crear estilo"), DRUMS("Ritmos"), MULTITRACK("Multitrack"), EDITOR("Editor"), LIBRARY("Biblioteca"), SETTINGS("Ajustes")
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -114,6 +114,7 @@ fun MusicStyleAIApp(viewModel: MainViewModel = viewModel()) {
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
     var pendingMidi by remember { mutableStateOf<ByteArray?>(null) }
+    var pendingStylePackage by remember { mutableStateOf<ByteArray?>(null) }
     var pendingWav by remember { mutableStateOf<ByteArray?>(null) }
     var pendingStemFile by remember { mutableStateOf<File?>(null) }
     val stemExportLauncher = rememberLauncherForActivityResult(
@@ -164,6 +165,22 @@ fun MusicStyleAIApp(viewModel: MainViewModel = viewModel()) {
         pendingMidi = null
     }
 
+    val stylePackageLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/zip")
+    ) { uri ->
+        if (uri != null && pendingStylePackage != null) {
+            runCatching {
+                context.contentResolver.openOutputStream(uri)?.use { it.write(pendingStylePackage!!) }
+                    ?: error("Android no pudo crear el paquete ZIP.")
+            }.onSuccess {
+                Toast.makeText(context, "Paquete de intercambio exportado (no es STY nativo)", Toast.LENGTH_LONG).show()
+            }.onFailure {
+                Toast.makeText(context, "Error al exportar paquete: ${it.message}", Toast.LENGTH_LONG).show()
+            }
+        }
+        pendingStylePackage = null
+    }
+
     val importLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenMultipleDocuments()
     ) { uris -> uris.forEach(viewModel::importFile) }
@@ -204,6 +221,7 @@ fun MusicStyleAIApp(viewModel: MainViewModel = viewModel()) {
                                         AppTab.HOME -> Icons.Outlined.Home
                                         AppTab.STYLE -> Icons.Outlined.AutoAwesome
                                         AppTab.DRUMS -> Icons.Outlined.GraphicEq
+                                        AppTab.MULTITRACK -> Icons.Outlined.GraphicEq
                                         AppTab.EDITOR -> Icons.Outlined.Piano
                                         AppTab.LIBRARY -> Icons.Outlined.LibraryMusic
                                         AppTab.SETTINGS -> Icons.Outlined.Settings
@@ -233,6 +251,10 @@ fun MusicStyleAIApp(viewModel: MainViewModel = viewModel()) {
                         pendingMidi = bytes
                         midiExportLauncher.launch(fileName)
                     },
+                    onExportStylePackage = { bytes, fileName ->
+                        pendingStylePackage = bytes
+                        stylePackageLauncher.launch(fileName)
+                    },
                     onExportReferenceWav = { bytes, fileName ->
                         pendingWav = bytes
                         wavExportLauncher.launch(fileName)
@@ -247,6 +269,7 @@ fun MusicStyleAIApp(viewModel: MainViewModel = viewModel()) {
                     pendingMidi = StandardMidiWriter.writeDrumPattern(pattern)
                     midiExportLauncher.launch("MUSIC_STYLE_AI_Bateria_${pattern.tempoBpm}BPM.mid")
                 }
+                AppTab.MULTITRACK -> MultiTrackScreen()
                 AppTab.EDITOR -> EditorLabScreen()
                 AppTab.LIBRARY -> LibraryScreen(
                     items = library,
@@ -294,7 +317,7 @@ private fun HomeScreen(
             }
             Spacer(Modifier.weight(1f))
             Surface(shape = CircleShape, color = Color(0xFF17352F)) {
-                Text("V7.5", color = AccentCyan, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp))
+                Text("V7.6", color = AccentCyan, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp))
             }
         }
 
@@ -343,6 +366,7 @@ private fun HomeScreen(
             ModuleInfo("Crear estilo desde MP3", "Análisis de audio, BPM, armonía y generación de borrador MIDI", "01", Icons.Outlined.AutoAwesome, AppTab.STYLE),
             ModuleInfo("Separación de instrumentos", "Preparación del modelo IA y separación cuando el modelo está disponible", "02", Icons.Outlined.MusicNote, AppTab.STYLE),
             ModuleInfo("Generador de ritmos", "Secuenciador de batería, patrones y exportación MIDI", "03", Icons.Outlined.GraphicEq, AppTab.DRUMS),
+            ModuleInfo("Estudio Multitrack", "Grabación PCM de 10 pistas, mezcla, volumen, paneo, mute y solo", "04", Icons.Outlined.GraphicEq, AppTab.MULTITRACK),
             ModuleInfo("Editor MIDI y SoundFont", "Piano Roll, lectura MIDI, SF2, FluidSynth y USB MIDI", "04", Icons.Outlined.Piano, AppTab.EDITOR),
             ModuleInfo("Biblioteca musical", "Importar y organizar archivos y proyectos", "05", Icons.Outlined.LibraryMusic, AppTab.LIBRARY)
         )
@@ -386,7 +410,7 @@ private fun HomeScreen(
             }
         }
         Text(
-            "Compilación de evaluación V7.5 · Los módulos pendientes se identifican expresamente en esta versión.",
+            "Compilación de evaluación V7.6 · Multitrack inicial integrado; consulta las funciones pendientes antes de producción.",
             color = TextSecondary, fontSize = 11.sp, lineHeight = 16.sp
         )
     }

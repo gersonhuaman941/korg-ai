@@ -14,8 +14,8 @@ android {
         applicationId = "com.musicstyleai.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 75
-        versionName = "0.75.0-beta01"
+        versionCode = 77
+        versionName = "0.77.0-alpha01"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables.useSupportLibrary = true

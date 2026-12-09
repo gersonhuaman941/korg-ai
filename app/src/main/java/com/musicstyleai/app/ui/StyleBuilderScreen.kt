@@ -37,6 +37,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
@@ -57,6 +58,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.musicstyleai.app.korg.KorgStyleMidiGenerator
+import com.musicstyleai.app.korg.KorgStyleInterchangeExporter
+import com.musicstyleai.app.korg.KorgStyleInterchangeExporter
 import com.musicstyleai.app.korg.KorgStyleProject
 import com.musicstyleai.app.korg.KorgStyleSection
 import com.musicstyleai.app.korg.KorgStyleSettings
@@ -69,7 +72,7 @@ import com.musicstyleai.app.ui.theme.TextPrimary
 import com.musicstyleai.app.ui.theme.TextSecondary
 
 @Composable
-fun StyleBuilderScreen(onExportMidi: (ByteArray, String) -> Unit, onExportReferenceWav: (ByteArray, String) -> Unit, onExportStemFile: (File, String) -> Unit, onPlayAudio: (Uri, String) -> Unit) {
+fun StyleBuilderScreen(onExportMidi: (ByteArray, String) -> Unit, onExportStylePackage: (ByteArray, String) -> Unit, onExportReferenceWav: (ByteArray, String) -> Unit, onExportStemFile: (File, String) -> Unit, onPlayAudio: (Uri, String) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var selectedAudioUri by remember { mutableStateOf<Uri?>(null) }
@@ -233,7 +236,7 @@ fun StyleBuilderScreen(onExportMidi: (ByteArray, String) -> Unit, onExportRefere
         Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(20.dp), border = BorderStroke(1.dp, DividerDark)) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("MOTOR DE SEPARACIÓN IA", fontWeight = FontWeight.Bold, color = AccentCyan, fontSize = 12.sp)
-                Text("Preparación del modelo ONNX HT-Demucs para separar batería, bajo, voz y otros instrumentos. El modelo se descarga por separado y no se incluye en el APK.",
+                Text("HT-Demucs ONNX separa batería, bajo, otros instrumentos y voz. El modelo (~166 MB) se descarga por separado, se verifica mediante SHA-256 y se inspeccionan sus tensores antes de usarlo.",
                     color = TextSecondary, fontSize = 11.sp)
                 Text(modelStatus, color = TextSecondary, fontSize = 11.sp)
                 if (modelBusy) {
@@ -289,7 +292,7 @@ fun StyleBuilderScreen(onExportMidi: (ByteArray, String) -> Unit, onExportRefere
                     ) { Text("Validar modelo descargado") }
                 }
                 modelInspection?.let { Text(it, color = AccentCyan, fontSize = 10.sp) }
-                Text("Esta fase descarga y verifica el modelo. Todavía no separa la canción; la inferencia por bloques y la reconstrucción de audio se implementarán después de validar el modelo y el consumo de memoria.",
+                Text("La inferencia HT-Demucs por bloques y la reconstrucción de cuatro WAV ya están implementadas. La ejecución depende de validar el modelo ONNX descargado y disponer de memoria RAM suficiente; comprueba el resultado escuchando los cuatro archivos.",
                     color = TextSecondary, fontSize = 10.sp)
             }
         }
@@ -481,12 +484,25 @@ fun StyleBuilderScreen(onExportMidi: (ByteArray, String) -> Unit, onExportRefere
                         Spacer(Modifier.width(8.dp))
                         Text("Exportar MIDI formato 0")
                     }
+                    OutlinedButton(
+                        onClick = {
+                            runCatching { KorgStyleInterchangeExporter.export(project) }
+                                .onSuccess { bytes ->
+                                    onExportStylePackage(bytes, "${name.replace(Regex("[^A-Za-z0-9_-]"), "_")}_MUSIC_STYLE_AI.zip")
+                                    status = "Paquete de intercambio creado. Incluye MIDI y manifiesto; no es STY nativo."
+                                }
+                                .onFailure { status = "No se pudo crear el paquete: ${it.message}" }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Exportar paquete de intercambio (ZIP)")
+                    }
                 }
             }
         } else {
             Text(status, color = TextSecondary, fontSize = 12.sp)
         }
-        Text("Estado del módulo: importación MP3, análisis exploratorio y separación experimental de cuatro stems implementados. La separación debe validarse en el teléfono; la transcripción fiable, reconstrucción del arreglo y exportación nativa .STY siguen pendientes. El MIDI generado continúa siendo un borrador de trabajo.", color = TextSecondary, fontSize = 11.sp)
+        Text("Estado del módulo: importación MP3, análisis de audio, inferencia HT-Demucs de cuatro stems y generación de borrador MIDI disponibles. La separación requiere validación real en el teléfono. La exportación nativa .STY sigue pendiente; el paquete ZIP de intercambio contiene MIDI y manifiesto, no un STY.", color = TextSecondary, fontSize = 11.sp)
         Spacer(Modifier.height(8.dp))
     }
 }
