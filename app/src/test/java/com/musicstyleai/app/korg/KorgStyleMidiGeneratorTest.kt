@@ -33,7 +33,7 @@ class KorgStyleMidiGeneratorTest {
         assertTrue(text.contains("v1cv4"))
         assertTrue(text.contains("v2cv3"))
         assertTrue(!text.contains("v1cv5"))
-        assertEquals(18, project.chordVariationCount)
+        assertEquals(20, project.chordVariationCount)
     }
 
     @Test fun rejectsMoreThanFortySixChordVariations() {
