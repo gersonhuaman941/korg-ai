@@ -125,11 +125,3 @@ El análisis añade una estimación espectral de bombo, caja, charles y tom, map
 ## V7.2 – Altura estimada del bajo
 
 El análisis estima la fundamental del bajo por ventana mediante autocorrelación y la convierte a una nota MIDI aproximada (rango 28–59). Si la señal no es clara, conserva C3 como referencia. Es una estimación monofónica que debe escucharse y corregirse en el editor. Ver `docs/CHANGELOG_V72_BASS_PITCH_ESTIMATION.md`.
-
-
-## V7.4 — Compás musical real
-El generador calcula la duración de cada compás según numerador y denominador, manteniendo una rejilla de 16 pasos por compás. Consulta `docs/CHANGELOG_V74_METER_AWARE_GENERATOR.md`.
-
-
-## V7.5 — Grooves de cumbia
-Se incorporan cuatro acompañamientos de cumbia con diferencias explícitas de bombo, hi-hat, percusión, bajo y rasgueo/acordes a contratiempo. Ver `docs/CHANGELOG_V75_CUMBIA_GROOVES.md`.
