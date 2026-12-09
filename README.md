@@ -125,3 +125,11 @@ El análisis añade una estimación espectral de bombo, caja, charles y tom, map
 ## V7.2 – Altura estimada del bajo
 
 El análisis estima la fundamental del bajo por ventana mediante autocorrelación y la convierte a una nota MIDI aproximada (rango 28–59). Si la señal no es clara, conserva C3 como referencia. Es una estimación monofónica que debe escucharse y corregirse en el editor. Ver `docs/CHANGELOG_V72_BASS_PITCH_ESTIMATION.md`.
+
+
+## Integración de subsistemas DSP, regiones, automatización, Korg y ONNX
+Ver `docs/INTEGRACION_CINCO_MODULOS.md` para el estado exacto, pruebas y límites técnicos.
+
+
+## Paquete de intercambio de estilos
+El Style Builder puede exportar un ZIP con MIDI tipo 0 y manifiesto. Es un formato de intercambio MUSIC STYLE AI, no un archivo Korg PA300 `.STY` nativo. La exportación nativa permanece bloqueada hasta conocer y validar el formato propietario.
