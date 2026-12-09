@@ -164,7 +164,7 @@ class KorgStyleMidiGeneratorTest {
         }
         return count
     }
-\n    @Test fun rejectsInvalidCustomPatternNote() {
+    @Test fun rejectsInvalidCustomPatternNote() {
         try {
             KorgPatternNote(step = 16, pitch = 60)
             throw AssertionError("Expected step validation to fail")
